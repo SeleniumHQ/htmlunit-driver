@@ -55,6 +55,7 @@ import org.htmlunit.html.impl.SelectableTextInput;
 import org.htmlunit.javascript.HtmlUnitScriptable;
 import org.htmlunit.javascript.host.css.CSSStyleDeclaration;
 import org.htmlunit.javascript.host.dom.DOMTokenList;
+import org.htmlunit.javascript.host.event.SubmitEvent;
 import org.htmlunit.javascript.host.html.HTMLElement;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
@@ -98,6 +99,23 @@ import org.w3c.dom.NamedNodeMap;
  * @author Scott Babcock
  */
 public class HtmlUnitWebElement implements WrapsDriver, WebElement, Coordinates, Locatable {
+
+    /**
+     * The input types blocking the implicit submission of a form without a submit button.
+     */
+    private static final Set<String> BLOCKING_IMPLICIT_SUBMISSION_TYPES = Set.of(
+            "text", "search", "url", "tel", "email", "password",
+            "date", "month", "week", "time", "datetime-local", "number");
+
+    /**
+     * The part of the script used by Selenium to submit a form in real browsers
+     * (see W3CHttpCommandCodec, SUBMIT_ELEMENT); the lookup of the form is done in Java.
+     */
+    private static final String SUBMIT_FORM_SCRIPT =
+            "var form = arguments[0];\n"
+            + "var e = form.ownerDocument.createEvent('Event');\n"
+            + "e.initEvent('submit', true, true);\n"
+            + "if (form.dispatchEvent(e)) { HTMLFormElement.prototype.submit.call(form) }\n";
 
     /**
      * Set of HTML boolean attribute names used to correctly determine whether an
@@ -164,99 +182,34 @@ public class HtmlUnitWebElement implements WrapsDriver, WebElement, Coordinates,
     }
 
     /**
-     * Submits the form associated with this element.
+     * Submits the form this element is part of.
      *
-     * <ul>
-     *   <li>If the element itself is a {@link HtmlForm}, that form is submitted.</li>
-     *   <li>If the element is a {@link HtmlSubmitInput} or {@link HtmlImageInput},
-     *       the element is clicked.</li>
-     *   <li>If the element is an {@link HtmlInput} nested in a form, that form is
-     *       submitted.</li>
-     *   <li>Otherwise, the nearest ancestor {@link HtmlForm} is located and
-     *       submitted recursively.</li>
-     * </ul>
+     * <p>This works the same way Selenium implements {@code submit()} for real browsers:
+     * the nearest {@code form} ancestor of this element is determined, an (untrusted)
+     * {@code submit} event is dispatched to this form and if this event was not canceled,
+     * the form is submitted using {@code HTMLFormElement.prototype.submit}.
+     * No submit button is clicked; therefore the submit event has no submitter and the
+     * name/value of a submit button is not part of the request.</p>
      *
-     * @throws UnsupportedOperationException if no enclosing form can be found
-     * @throws WebDriverException            wrapping any {@link IOException} from HtmlUnit
+     * <p>If JavaScript is disabled, the form is submitted without firing any events.</p>
+     *
+     * @throws UnsupportedOperationException if the element is not nested inside a form
      */
     void submitImpl() {
-        try {
-            if (element_ instanceof HtmlForm form) {
-                submitForm(form);
-            }
-            else if ((element_ instanceof HtmlSubmitInput) || (element_ instanceof HtmlImageInput)) {
-                element_.click();
-            }
-            else if (element_ instanceof HtmlInput input) {
-                final HtmlForm form = input.getEnclosingForm();
-                if (form == null) {
-                    throw new UnsupportedOperationException(
-                            "To submit an element, it must be nested inside a form element");
-                }
-                submitForm(form);
-            }
-            else {
-                final HtmlUnitWebElement form = findParentForm();
-                if (form == null) {
-                    throw new UnsupportedOperationException(
-                            "To submit an element, it must be nested inside a form element");
-                }
-                form.submitImpl();
-            }
-        }
-        catch (final IOException e) {
-            throw new WebDriverException(e);
-        }
-    }
-
-    private void submitForm(final HtmlForm form) {
         assertElementNotStale();
 
-        final List<HtmlElement> allElements = new ArrayList<>();
-        allElements.addAll(form.getElementsByTagName("input"));
-        allElements.addAll(form.getElementsByTagName("button"));
-
-        HtmlElement submit = null;
-        for (final HtmlElement e : allElements) {
-            if (!isSubmitElement(e)) {
-                continue;
-            }
-            if (submit == null) {
-                submit = e;
-                break;
-            }
+        final HtmlForm form = findParentForm();
+        if (form == null) {
+            throw new UnsupportedOperationException(
+                    "To submit an element, it must be nested inside a form element");
         }
 
-        if (submit == null) {
-            if (driver_.isJavascriptEnabled()) {
-                final ScriptResult eventResult = form.fireEvent("submit");
-                if (!ScriptResult.isFalse(eventResult)) {
-                    driver_.executeScript("arguments[0].submit()", form);
-                }
-                return;
-            }
-            throw new WebDriverException("Cannot locate element used to submit form");
+        if (driver_.isJavascriptEnabled()) {
+            driver_.executeScript(SUBMIT_FORM_SCRIPT, form);
+            return;
         }
-        try {
-            // Ignore visibility here — browsers submit even hidden submit buttons.
-            submit.click(false, false, false, true, true, true, false);
-        }
-        catch (final IOException e) {
-            throw new WebDriverException(e);
-        }
-    }
 
-    private static boolean isSubmitElement(final HtmlElement element) {
-        if (element instanceof HtmlSubmitInput && !((HtmlSubmitInput) element).isDisabled()) {
-            return true;
-        }
-        if (element instanceof HtmlImageInput && !((HtmlImageInput) element).isDisabled()) {
-            return true;
-        }
-        if (element instanceof HtmlButton button) {
-            return "submit".equalsIgnoreCase(button.getTypeAttribute()) && !button.isDisabled();
-        }
-        return false;
+        form.submit(null);
     }
 
     @Override
@@ -753,22 +706,85 @@ public class HtmlUnitWebElement implements WrapsDriver, WebElement, Coordinates,
     }
 
     /**
-     * Walks up the DOM tree to find the nearest enclosing {@link HtmlForm}.
+     * Implicit submission of the form this element belongs to - what browsers do
+     * when the user presses ENTER in a form field
+     * (see https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission).
      *
-     * @return the nearest ancestor form as an {@link HtmlUnitWebElement}, or
-     *         {@code null} if no enclosing form exists
+     * <ul>
+     *   <li>If the form has a default button (the first submit button in tree order),
+     *       the button is clicked - but only if it is not disabled.</li>
+     *   <li>Otherwise the form is submitted, if there is not more than one field
+     *       blocking the implicit submission.</li>
+     * </ul>
      */
-    private HtmlUnitWebElement findParentForm() {
+    void implicitSubmitImpl() {
+        assertElementNotStale();
+
+        if (!(element_ instanceof HtmlElement)) {
+            return;
+        }
+        final HtmlForm form = ((HtmlElement) element_).getEnclosingForm();
+        if (form == null) {
+            return;
+        }
+
+        HtmlElement defaultButton = null;
+        int blockingFields = 0;
+        for (final HtmlElement element : form.getFormElements()) {
+            if (defaultButton == null && isSubmitButton(element)) {
+                defaultButton = element;
+            }
+            if (element instanceof HtmlInput input
+                    && BLOCKING_IMPLICIT_SUBMISSION_TYPES.contains(input.getType())) {
+                blockingFields++;
+            }
+        }
+
+        try {
+            if (defaultButton != null) {
+                if (!(defaultButton instanceof DisabledElement de && de.isDisabled())) {
+                    // a click without the mouse events and without moving the focus;
+                    // the button does not have to be visible
+                    defaultButton.click(false, false, false, false, false, true, false, true);
+                }
+                return;
+            }
+
+            if (blockingFields > 1) {
+                return;
+            }
+
+            if (driver_.isJavascriptEnabled()) {
+                final SubmitEvent submitEvent = new SubmitEvent(form, null);
+                final ScriptResult eventResult = form.fireEvent(submitEvent);
+                if (submitEvent.isAborted(eventResult)) {
+                    return;
+                }
+            }
+            form.submit(null);
+        }
+        catch (final IOException e) {
+            throw new WebDriverException(e);
+        }
+    }
+
+    private static boolean isSubmitButton(final HtmlElement element) {
+        if (element instanceof HtmlSubmitInput || element instanceof HtmlImageInput) {
+            return true;
+        }
+        return element instanceof HtmlButton button && "submit".equals(button.getType());
+    }
+
+    /**
+     * Returns the nearest {@link HtmlForm} ancestor (or self) by walking up the parent
+     * nodes - the same way the Selenium submit script does.
+     */
+    private HtmlForm findParentForm() {
         DomNode current = element_;
-        while (!(current == null || current instanceof HtmlForm)) {
+        while (current != null && !(current instanceof HtmlForm)) {
             current = current.getParentNode();
         }
-        // Guard against null before casting — the original code passed null directly
-        // to toWebElement, which caused an NPE or incorrect behaviour.
-        if (current == null) {
-            return null;
-        }
-        return getDriver().toWebElement((HtmlForm) current);
+        return (HtmlForm) current;
     }
 
     /**

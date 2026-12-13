@@ -113,7 +113,7 @@ public class HtmlUnitKeyboard {
      * {@link InputKeysContainer} describing the sequence, manages focus
      * transitions, and dispatches key events to the underlying {@link HtmlElement}.
      * If the sequence contains a submit key and the element is an {@link HtmlInput}
-     * inside a form, the form is submitted after dispatch.</p>
+     * inside a form, the form is implicitly submitted after dispatch.</p>
      *
      * @param htmlElem        the target element wrapper; must not be {@code null}
      * @param releaseAllAtEnd whether all currently pressed modifier keys should be
@@ -136,7 +136,7 @@ public class HtmlUnitKeyboard {
         sendKeys(element, keysContainer, releaseAllAtEnd);
 
         if (inputElementInsideForm && keysContainer.wasSubmitKeyFound()) {
-            htmlElem.submitImpl();
+            htmlElem.implicitSubmitImpl();
         }
     }
 
