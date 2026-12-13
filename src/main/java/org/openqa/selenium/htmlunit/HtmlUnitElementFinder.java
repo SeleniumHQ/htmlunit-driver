@@ -324,10 +324,14 @@ public class HtmlUnitElementFinder {
     /**
      * Locator strategy for finding elements by their CSS class name.
      * <p>
-     * This class ensures that only single class names are used. Compound class names
-     * (containing whitespace) are not permitted. Internally, the search is delegated
-     * to {@link FindByXPath} using a whitespace-delimited match on the {@code class}
-     * attribute, so special characters in the class name need no escaping.
+     * Works like Selenium does for real browsers: the class name is used as a
+     * CSS class selector ({@code .name}). Compound class names are rejected by
+     * {@link By#className(String)} already; a class name that still contains
+     * (ASCII) whitespace can't match any class token of an element, therefore
+     * nothing is found. An empty class name is an invalid selector.
+     * Internally, the search is delegated to {@link FindByXPath} using a
+     * whitespace-delimited match on the {@code class} attribute, so special
+     * characters in the class name need no escaping.
      */
     public static class FindByClassName extends HtmlUnitElementLocator {
 
@@ -337,27 +341,39 @@ public class HtmlUnitElementFinder {
             if (value.isEmpty()) {
                 throw new InvalidSelectorException("Invalid class selector; class name cannot be empty");
             }
-            if (value.chars().anyMatch(Character::isWhitespace)) {
-                throw new InvalidSelectorException(
-                        "Invalid class selector; compound class names not permitted (whitespace found): '" + value + "'");
-            }
             return value;
         }
 
-        private static By byClass(final By locator, final String prefix) {
-            final String padded = " " + checkValue(locator) + " ";
+        /**
+         * The class attribute is split at ASCII whitespace
+         * (https://infra.spec.whatwg.org/#ascii-whitespace).
+         */
+        private static boolean containsAsciiWhitespace(final String value) {
+            return value.chars().anyMatch(c -> c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r');
+        }
+
+        private static By byClass(final String value, final String prefix) {
+            final String padded = " " + value + " ";
             return By.xpath(prefix + "*[contains(concat(' ', normalize-space(@class), ' '), "
                     + xpathStringLiteral(padded) + ")]");
         }
 
         @Override
         public List<WebElement> findElements(final HtmlUnitDriver driver, final By locator) {
-            return new FindByXPath().findElements(driver, byClass(locator, "//"));
+            final String value = checkValue(locator);
+            if (containsAsciiWhitespace(value)) {
+                return new ArrayList<>();
+            }
+            return new FindByXPath().findElements(driver, byClass(value, "//"));
         }
 
         @Override
         public List<WebElement> findElements(final HtmlUnitWebElement element, final By locator) {
-            return new FindByXPath().findElements(element, byClass(locator, ".//"));
+            final String value = checkValue(locator);
+            if (containsAsciiWhitespace(value)) {
+                return new ArrayList<>();
+            }
+            return new FindByXPath().findElements(element, byClass(value, ".//"));
         }
     }
 

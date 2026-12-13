@@ -320,6 +320,7 @@ public class HtmlUnitDriver2Test extends WebDriverTestCase {
         assertEquals("Page 1", driver.getTitle());
 
         driver.findElement(By.id("btnNext")).click();
-        assertEquals("Page 2", driver.getTitle());
+        // the navigation is async in real browsers
+        verify(() -> driver.getTitle(), "Page 2", 5 * DEFAULT_WAIT_TIME);
     }
 }

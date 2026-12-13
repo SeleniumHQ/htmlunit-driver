@@ -403,10 +403,69 @@ public class FindByClassNameTest extends WebDriverTestCase {
                 "  <div id='ctx' class='testClass'></div>\n"));
         final WebElement ctx = driver.findElement(By.id("ctx"));
 
-        final String[] names = {"", " ", "a b", "a\tb", "a\nb", "a\r\nb", "a\fb", " a", "a ", "\ta"};
+        final String[] names = {"", " ", "a b", "a\tb", "a\nb", "a\fb", " a", "a ", "\ta"};
         for (final String name : names) {
             assertInvalidSelector(driver, name);
             assertInvalidSelector(ctx, name);
+        }
+    }
+
+    /**
+     * Selenium rejects compound class names using the regex {@code .*\s.*}; this does
+     * not match a name containing CR LF (the dot does not match line terminators).
+     * Such a name is used as class selector, and there is nothing to be found.
+     *
+     * @throws Exception if the test fails
+     */
+    @Test
+    public void classNameWithCrLfFindsNothing() throws Exception {
+        final WebDriver driver = loadPage2(html(
+                "  <div id='ctx' class='a b'>\n"
+                + "    <div id='inner' class='a b'></div>\n"
+                + "  </div>\n"));
+        final WebElement ctx = driver.findElement(By.id("ctx"));
+
+        final String[] names = {"a\r\nb", "\r\n", "a\r\n"};
+        for (final String name : names) {
+            assertNothingFound(driver, name);
+            assertNothingFound(ctx, name);
+        }
+    }
+
+    /**
+     * Only ASCII whitespace separates class names, all other whitespace
+     * is part of the class name.
+     *
+     * @throws Exception if the test fails
+     */
+    @Test
+    public void classNameWithNonAsciiWhitespace() throws Exception {
+        final String[] names = {"a\u00a0b", "a\u2003b", "a\u3000b"};
+
+        for (final String name : names) {
+            final WebDriver driver = loadPage2(html(
+                    "  <div id='ctx'>\n"
+                    + "    <div id='decoy' class='a b'></div>\n"
+                    + "    <div id='hit' class='" + escapeAttribute(name) + "'></div>\n"
+                    + "  </div>\n"));
+            final WebElement ctx = driver.findElement(By.id("ctx"));
+
+            assertEquals(name, "hit", driver.findElement(By.className(name)).getAttribute("id"));
+            assertEquals(name, Arrays.asList("hit"), ids(driver.findElements(By.className(name))));
+            assertEquals(name, "hit", ctx.findElement(By.className(name)).getAttribute("id"));
+            assertEquals(name, Arrays.asList("hit"), ids(ctx.findElements(By.className(name))));
+        }
+    }
+
+    private static void assertNothingFound(final SearchContext context, final String name) {
+        assertEquals(0, context.findElements(By.className(name)).size());
+
+        try {
+            context.findElement(By.className(name));
+            fail("findElement: expected NoSuchElementException for class name '" + name + "'");
+        }
+        catch (final NoSuchElementException e) {
+            // expected
         }
     }
 }

@@ -19,6 +19,8 @@ package org.openqa.selenium.htmlunit;
 
 import static org.junit.Assert.fail;
 
+import java.time.Duration;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.openqa.selenium.Alert;
@@ -31,6 +33,8 @@ import org.openqa.selenium.htmlunit.junit.BrowserRunner;
 import org.openqa.selenium.htmlunit.junit.BrowserRunner.Alerts;
 import org.openqa.selenium.htmlunit.junit.BrowserRunner.BuggyWebDriver;
 import org.openqa.selenium.htmlunit.junit.BrowserRunner.NotYetImplemented;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
  * Alert tests.
@@ -180,7 +184,9 @@ public class HtmlUnitAlertTest extends WebDriverTestCase {
             // expected
         }
 
-        final Alert alert = driver.switchTo().alert();
+        // real browsers open the second alert asynchronously
+        final Alert alert = new WebDriverWait(driver, Duration.ofSeconds(5))
+                .until(ExpectedConditions.alertIsPresent());
         assertEquals("second", alert.getText());
 
         try {

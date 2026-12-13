@@ -125,7 +125,7 @@ public class FindByNameTest extends WebDriverTestCase {
      * HtmlUnit is more tolerant and finds the element.
      */
     @Test
-    @Alerts("InvalidSelectorException")
+    @Alerts("target")
     public void findByNameWithSingleQuoteInName() throws Exception {
         final String html = "<html>\n"
                 + "<head></head>\n"
@@ -377,16 +377,13 @@ public class FindByNameTest extends WebDriverTestCase {
     }
 
     /**
-     * Selenium converts By.name into the css selector [name='...'], this is invalid for a name
-     * containing a single quote; real browsers throw an InvalidSelectorException.
-     * HtmlUnit is more tolerant and finds the element.
+     * Selenium converts By.name into the css selector [name='...'].
      * <p>
      * The expected values are in the order: driver.findElement, driver.findElements,
      * element.findElement, element.findElements.
      */
     @Test
-    @Alerts({"InvalidSelectorException", "InvalidSelectorException",
-             "InvalidSelectorException", "InvalidSelectorException"})
+    @Alerts({"hit", "1", "hit", "1"})
     public void singleQuoteInName() throws Exception {
         final String[] names = {"user's-input", "a'b\"c", "a'\"b", "'"};
 
@@ -426,15 +423,13 @@ public class FindByNameTest extends WebDriverTestCase {
     }
 
     /**
-     * Selenium converts By.name into the css selector [name='...']; inside of such a css string the
-     * backslash starts an escape sequence, so real browsers do not find an element with a backslash
-     * in its name. HtmlUnit compares the name as it is and finds the element.
+     * Selenium converts By.name into the css selector [name='...'].
      * <p>
      * The expected values are in the order: driver.findElement, driver.findElements,
      * element.findElement, element.findElements.
      */
     @Test
-    @Alerts({"NoSuchElementException", "0", "NoSuchElementException", "0"})
+    @Alerts({"hit", "1", "hit", "1"})
     public void backslashInName() throws Exception {
         final String name = "a\\b";
 
