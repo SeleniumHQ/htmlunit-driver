@@ -324,6 +324,43 @@ public class FindByCssSelectorTest extends WebDriverTestCase {
         }
     }
 
+    /**
+     * Escaped quotes and backslashes inside of id, class and attribute selectors.
+     *
+     * @throws Exception if the test fails
+     */
+    @Test
+    public void escapedQuotesAndBackslashes() throws Exception {
+        final WebDriver driver = loadPage2(html(
+                "  <div id='ctx'>\n"
+                + "    <div id='a&quot;b' class='c&quot;d'></div>\n"
+                + "    <div id='a&#39;b' class='c&#39;d'></div>\n"
+                + "    <div id='a\\b' class='c\\d'></div>\n"
+                + "    <div id='a&#39;b&quot;c'></div>\n"
+                + "  </div>\n"));
+        final WebElement ctx = driver.findElement(By.id("ctx"));
+
+        // selector, expected id
+        final String[][] cases = {
+            {"#a\\\"b", "a\"b"},
+            {".c\\\"d", "a\"b"},
+            {"#a\\'b", "a'b"},
+            {".c\\'d", "a'b"},
+            {"#a\\\\b", "a\\b"},
+            {".c\\\\d", "a\\b"},
+            {"[id='a\\'b\"c']", "a'b\"c"},
+            {"[id=\"a'b\\\"c\"]", "a'b\"c"},
+            {"[class='c\\\"d']", "a\"b"}
+        };
+
+        for (final String[] c : cases) {
+            assertEquals(c[0], Arrays.asList(c[1]), ids(driver.findElements(By.cssSelector(c[0]))));
+            assertEquals(c[0], c[1], driver.findElement(By.cssSelector(c[0])).getAttribute("id"));
+            assertEquals(c[0], Arrays.asList(c[1]), ids(ctx.findElements(By.cssSelector(c[0]))));
+            assertEquals(c[0], c[1], ctx.findElement(By.cssSelector(c[0])).getAttribute("id"));
+        }
+    }
+
     @Test
     public void duplicateIds() throws Exception {
         final WebDriver driver = loadPage2(html(

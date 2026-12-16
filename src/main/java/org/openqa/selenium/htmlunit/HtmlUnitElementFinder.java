@@ -223,7 +223,9 @@ public class HtmlUnitElementFinder {
     public static class FindByName extends HtmlUnitElementLocator {
 
         private By toCssSelector(final By locator) {
-            return By.cssSelector("*[name='" + getValue(locator) + "']");
+            // same as Selenium (By.ByName) does for real browsers
+            final String name = getValue(locator).replace("\\", "\\\\").replace("'", "\\'");
+            return By.cssSelector("*[name='" + name + "']");
         }
 
         @Override
