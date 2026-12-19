@@ -26,6 +26,7 @@ Version 4.55.0 / December 16, 2026
   - [Simple](#simple)
   - [Customization](#customization)
   - [A complete example](#a-complete-example)
+  - [WebAuthn (Passkeys)](#webauthn-passkeys)
 - [Vulnerabilities](#vulnerabilities)
 - [Sponsoring](#sponsoring)
 - [Contributing](#contributing)
@@ -172,6 +173,30 @@ public class HtmlUnitDriverExample {
 More about using HtmlUnit itself:
 * [HtmlUnit - Getting Started](https://www.htmlunit.org/gettingStarted.html)
 * [Selenium WebDriver documentation](https://www.selenium.dev/documentation/webdriver/)
+
+### WebAuthn (Passkeys)
+
+The **HtmlUnitDriver** implements `HasVirtualAuthenticator`; tests of a WebAuthn (passkey) login
+use virtual authenticators like with the Chrome driver.
+
+```java
+final HtmlUnitDriver driver = new HtmlUnitDriver(BrowserVersion.CHROME, true);
+
+final VirtualAuthenticator authenticator = driver.addVirtualAuthenticator(
+        new VirtualAuthenticatorOptions()
+            .setHasResidentKey(true)
+            .setHasUserVerification(true)
+            .setIsUserVerified(true));
+
+// navigator.credentials.create() / get() of the page use the authenticator
+driver.get("https://www.example.com/register");
+
+final List<Credential> credentials = authenticator.getCredentials();
+
+driver.removeVirtualAuthenticator(authenticator);
+```
+
+More details: [HtmlUnit - Web Authentication (Passkeys)](https://www.htmlunit.org/webauthn-howto.html)
 
 
 ## Vulnerabilities

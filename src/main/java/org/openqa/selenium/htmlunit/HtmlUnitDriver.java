@@ -110,6 +110,9 @@ import org.openqa.selenium.interactions.Sequence;
 import org.openqa.selenium.logging.Logs;
 import org.openqa.selenium.remote.Browser;
 import org.openqa.selenium.remote.DesiredCapabilities;
+import org.openqa.selenium.virtualauthenticator.HasVirtualAuthenticator;
+import org.openqa.selenium.virtualauthenticator.VirtualAuthenticator;
+import org.openqa.selenium.virtualauthenticator.VirtualAuthenticatorOptions;
 
 /**
  * An implementation of {@link WebDriver} that drives
@@ -131,7 +134,8 @@ import org.openqa.selenium.remote.DesiredCapabilities;
  * @author Martin Bartoš
  * @author Scott Babcock
  */
-public class HtmlUnitDriver implements WebDriver, JavascriptExecutor, HasCapabilities, Interactive {
+public class HtmlUnitDriver implements WebDriver, JavascriptExecutor, HasCapabilities, Interactive,
+        HasVirtualAuthenticator {
 
     /** Polling interval in milliseconds used by implicit-wait loops. */
     private static final int SLEEP_TIME_MS = 200;
@@ -1602,6 +1606,33 @@ public class HtmlUnitDriver implements WebDriver, JavascriptExecutor, HasCapabil
         }
 
         return null;
+    }
+
+    /**
+     * Adds a virtual WebAuthn authenticator; the pages of this driver use it for
+     * {@code navigator.credentials.create()} and {@code navigator.credentials.get()}.
+     *
+     * @param options the options of the authenticator
+     * @return the new authenticator
+     */
+    @Override
+    public VirtualAuthenticator addVirtualAuthenticator(final VirtualAuthenticatorOptions options) {
+        return new HtmlUnitVirtualAuthenticator(
+                getWebClient().addVirtualAuthenticator(HtmlUnitVirtualAuthenticator.toHtmlUnit(options)));
+    }
+
+    /**
+     * Removes a virtual WebAuthn authenticator of this driver including all its credentials.
+     *
+     * @param authenticator the authenticator to remove
+     * @throws IllegalArgumentException if the authenticator was not added to this driver
+     */
+    @Override
+    public void removeVirtualAuthenticator(final VirtualAuthenticator authenticator) {
+        if (!(authenticator instanceof HtmlUnitVirtualAuthenticator htmlUnitAuthenticator)) {
+            throw new IllegalArgumentException("The authenticator was not created by the HtmlUnitDriver");
+        }
+        getWebClient().removeVirtualAuthenticator(htmlUnitAuthenticator.getHtmlUnitAuthenticator());
     }
 
     /**
